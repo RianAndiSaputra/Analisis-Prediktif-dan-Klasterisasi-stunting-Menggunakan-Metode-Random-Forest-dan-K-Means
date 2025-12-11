@@ -1,0 +1,698 @@
+{% extends "base.html" %}
+
+{% block title %}Prediksi - Sistem Analisis Risiko Stunting{% endblock %}
+
+{% block extra_css %}
+<style>
+    .sidebar-transition {
+        transition: all 0.3s ease;
+    }
+    .badge-high {
+        background-color: #fecaca !important;
+        color: #dc2626 !important;
+    }
+    .badge-medium {
+        background-color: #fef3c7 !important;
+        color: #d97706 !important;
+    }
+    .badge-low {
+        background-color: #d1fae5 !important;
+        color: #059669 !important;
+    }
+    .badge-severely-stunted {
+        background-color: #dc2626 !important;
+        color: white !important;
+    }
+    .badge-stunted {
+        background-color: #ea580c !important;
+        color: white !important;
+    }
+    .badge-normal {
+        background-color: #16a34a !important;
+        color: white !important;
+    }
+    .badge-tinggi {
+        background-color: #2563eb !important;
+        color: white !important;
+    }
+    .page-transition {
+        animation: fadeIn 0.5s ease;
+    }
+    @keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+    .gender-boy {
+        color: #3b82f6;
+        background-color: #dbeafe;
+        border: 2px solid #bfdbfe;
+    }
+    .gender-girl {
+        color: #ec4899;
+        background-color: #fce7f3;
+        border: 2px solid #fbcfe8;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="flex h-screen">
+    <!-- Sidebar -->
+    <div class="sidebar-transition w-64 bg-white shadow-lg border-r border-gray-200 flex flex-col">
+        <div class="p-6 border-b border-gray-200">
+            <h1 class="text-xl font-bold text-gray-800 flex items-center">
+                <i class="fas fa-child text-blue-600 mr-2"></i>
+                Stunting Analytics
+            </h1>
+            <p class="text-gray-600 text-sm mt-1">Sistem Analisis Risiko</p>
+        </div>
+        
+        <nav class="flex-1 p-4">
+            <ul class="space-y-2">
+                <li>
+                    <a href="{{ url_for('dashboard') }}" 
+                       class="flex items-center p-3 rounded-lg text-gray-700 hover:bg-gray-100 font-medium">
+                        <i class="fas fa-chart-bar mr-3"></i>
+                        Dashboard
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ url_for('clustering') }}" 
+                       class="flex items-center p-3 rounded-lg text-gray-700 hover:bg-gray-100 font-medium">
+                        <i class="fas fa-project-diagram mr-3"></i>
+                        Klastering
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ url_for('prediction') }}" 
+                       class="flex items-center p-3 rounded-lg bg-blue-50 text-blue-600 font-medium">
+                        <i class="fas fa-robot mr-3"></i>
+                        Prediksi
+                    </a>
+                </li>
+                <li class="mt-8">
+                    <a href="{{ url_for('logout') }}" 
+                       class="flex items-center p-3 rounded-lg text-red-600 hover:bg-red-50 font-medium">
+                        <i class="fas fa-sign-out-alt mr-3"></i>
+                        Logout
+                    </a>
+                </li>
+            </ul>
+        </nav>
+        
+        <div class="p-4 border-t border-gray-200">
+            <div class="flex items-center">
+                <div class="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
+                    <i class="fas fa-user text-blue-600"></i>
+                </div>
+                <div class="ml-3">
+                    <p class="text-sm font-medium text-gray-800">{{ current_user.name }}</p>
+                    <p class="text-xs text-gray-600">{{ current_user.email }}</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Main Content -->
+    <div class="flex-1 overflow-y-auto bg-gray-50 page-transition">
+        <div class="p-8">
+            <div class="mb-8">
+                <h2 class="text-2xl font-bold text-gray-800">Prediksi Status Gizi Stunting</h2>
+                <p class="text-gray-600">Prediksi status gizi balita berdasarkan parameter usia dan tinggi badan</p>
+            </div>
+            
+            <!-- Dataset Info -->
+            <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 mb-6">
+                <div class="flex items-start">
+                    <i class="fas fa-database text-blue-600 mt-1 mr-3"></i>
+                    <div>
+                        <h4 class="font-bold text-blue-800">Berdasarkan Dataset Stunting</h4>
+                        <p class="text-blue-700 text-sm mt-1">
+                            Model prediksi ini menggunakan dataset dengan variabel: 
+                            <span class="font-medium">Umur (bulan)</span>, 
+                            <span class="font-medium">Jenis Kelamin</span>, 
+                            <span class="font-medium">Tinggi Badan (cm)</span>
+                        </p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <!-- Input Form -->
+                <div class="lg:col-span-2">
+                    <div class="bg-white rounded-xl shadow p-6">
+                        <h3 class="text-lg font-bold text-gray-800 mb-6">Form Input Data Balita</h3>
+                        
+                        <form method="POST" action="{{ url_for('prediction') }}" class="space-y-6">
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div>
+                                    <label for="usia" class="block text-gray-700 font-medium mb-2">
+                                        <i class="fas fa-calendar-alt mr-2"></i>Umur (bulan)*
+                                    </label>
+                                    <div class="relative">
+                                        <input type="number" id="usia" name="usia" required min="0" max="60"
+                                               class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                                               placeholder="Contoh: 12"
+                                               value="{{ request.form.usia if request.form }}">
+                                        <div class="absolute right-3 top-3 text-gray-400">
+                                            bulan
+                                        </div>
+                                    </div>
+                                    <p class="text-sm text-gray-500 mt-1">Rentang: 0-60 bulan</p>
+                                </div>
+                                
+                                <div>
+                                    <label class="block text-gray-700 font-medium mb-2">
+                                        <i class="fas fa-venus-mars mr-2"></i>Jenis Kelamin*
+                                    </label>
+                                    <div class="grid grid-cols-2 gap-3">
+                                        <label class="flex items-center p-3 rounded-lg border-2 cursor-pointer transition-all
+                                                    {% if request.form.get('jenis_kelamin') == 'laki-laki' %}gender-boy
+                                                    {% else %}border-gray-200 hover:border-blue-300{% endif %}">
+                                            <input type="radio" name="jenis_kelamin" value="laki-laki" required 
+                                                   class="mr-2" 
+                                                   {% if request.form.get('jenis_kelamin') == 'laki-laki' %}checked{% endif %}>
+                                            <i class="fas fa-male text-xl mr-2"></i>
+                                            <span class="font-medium">Laki-laki</span>
+                                        </label>
+                                        <label class="flex items-center p-3 rounded-lg border-2 cursor-pointer transition-all
+                                                    {% if request.form.get('jenis_kelamin') == 'perempuan' %}gender-girl
+                                                    {% else %}border-gray-200 hover:border-pink-300{% endif %}">
+                                            <input type="radio" name="jenis_kelamin" value="perempuan" required 
+                                                   class="mr-2"
+                                                   {% if request.form.get('jenis_kelamin') == 'perempuan' %}checked{% endif %}>
+                                            <i class="fas fa-female text-xl mr-2"></i>
+                                            <span class="font-medium">Perempuan</span>
+                                        </label>
+                                    </div>
+                                </div>
+                                
+                                <div>
+                                    <label for="tinggi_badan" class="block text-gray-700 font-medium mb-2">
+                                        <i class="fas fa-ruler-vertical mr-2"></i>Tinggi Badan (cm)*
+                                    </label>
+                                    <div class="relative">
+                                        <input type="number" step="0.1" id="tinggi_badan" name="tinggi_badan" required min="30" max="120"
+                                               class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                                               placeholder="Contoh: 78.5"
+                                               value="{{ request.form.tinggi_badan if request.form }}">
+                                        <div class="absolute right-3 top-3 text-gray-400">
+                                            cm
+                                        </div>
+                                    </div>
+                                    <p class="text-sm text-gray-500 mt-1">Dalam centimeter</p>
+                                </div>
+                                
+                                <div>
+                                    <label for="tinggi_standar" class="block text-gray-700 font-medium mb-2">
+                                        <i class="fas fa-chart-line mr-2"></i>Tinggi Standar WHO (cm)
+                                    </label>
+                                    <div class="relative">
+                                        <input type="number" step="0.1" id="tinggi_standar" name="tinggi_standar" min="30" max="120"
+                                               class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                                               placeholder="Opsional"
+                                               value="{{ request.form.tinggi_standar if request.form }}">
+                                        <div class="absolute right-3 top-3 text-gray-400">
+                                            cm
+                                        </div>
+                                    </div>
+                                    <p class="text-sm text-gray-500 mt-1">Tinggi badan standar untuk usia (opsional)</p>
+                                </div>
+                            </div>
+                            
+                            <!-- Model Selection -->
+                            <div class="border-t border-gray-200 pt-6">
+                                <h4 class="font-medium text-gray-700 mb-3">Pilih Model Prediksi</h4>
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                    <label class="flex items-center p-3 rounded-lg border border-gray-200 hover:border-blue-300 cursor-pointer transition">
+                                        <input type="radio" name="model_type" value="random_forest" checked 
+                                               class="mr-3">
+                                        <div>
+                                            <div class="font-medium">Random Forest</div>
+                                            <div class="text-xs text-gray-500 mt-1">Akurasi: ~92%</div>
+                                        </div>
+                                    </label>
+                                    <label class="flex items-center p-3 rounded-lg border border-gray-200 hover:border-blue-300 cursor-pointer transition">
+                                        <input type="radio" name="model_type" value="decision_tree" 
+                                               class="mr-3">
+                                        <div>
+                                            <div class="font-medium">Decision Tree</div>
+                                            <div class="text-xs text-gray-500 mt-1">Akurasi: ~88%</div>
+                                        </div>
+                                    </label>
+                                    <label class="flex items-center p-3 rounded-lg border border-gray-200 hover:border-blue-300 cursor-pointer transition">
+                                        <input type="radio" name="model_type" value="logistic_regression" 
+                                               class="mr-3">
+                                        <div>
+                                            <div class="font-medium">Logistic Regression</div>
+                                            <div class="text-xs text-gray-500 mt-1">Akurasi: ~85%</div>
+                                        </div>
+                                    </label>
+                                </div>
+                            </div>
+                            
+                            <div class="pt-4">
+                                <button type="submit" id="predict-btn"
+                                        class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 px-4 rounded-lg transition duration-300 shadow-md hover:shadow-lg flex items-center justify-center">
+                                    <i class="fas fa-robot mr-2"></i>
+                                    Prediksi Status Gizi
+                                </button>
+                            </div>
+                        </form>
+                        
+                        <!-- Dataset Statistics -->
+                        <div class="mt-8 p-4 bg-blue-50 rounded-lg">
+                            <h4 class="font-medium text-gray-800 mb-3">
+                                <i class="fas fa-chart-bar mr-2"></i>Statistik Dataset
+                            </h4>
+                            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+                                <div class="bg-white p-3 rounded-lg">
+                                    <div class="text-lg font-bold text-gray-800">{{ dataset_stats.total }}</div>
+                                    <div class="text-xs text-gray-600">Total Data</div>
+                                </div>
+                                <div class="bg-white p-3 rounded-lg">
+                                    <div class="text-lg font-bold text-blue-600">{{ dataset_stats.avg_age }}</div>
+                                    <div class="text-xs text-gray-600">Rata² Umur (bln)</div>
+                                </div>
+                                <div class="bg-white p-3 rounded-lg">
+                                    <div class="text-lg font-bold text-green-600">{{ dataset_stats.avg_height }}</div>
+                                    <div class="text-xs text-gray-600">Rata² Tinggi (cm)</div>
+                                </div>
+                                <div class="bg-white p-3 rounded-lg">
+                                    <div class="text-lg font-bold text-red-600">{{ dataset_stats.stunted_percentage }}%</div>
+                                    <div class="text-xs text-gray-600">Stunted</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Prediction Result -->
+                <div class="lg:col-span-1">
+                    <div class="bg-white rounded-xl shadow p-6 h-full">
+                        <h3 class="text-lg font-bold text-gray-800 mb-6">Hasil Prediksi</h3>
+                        
+                        {% if prediction_result %}
+                        <div id="result-display">
+                            <!-- Status Gizi Result -->
+                            <div class="mb-6 text-center">
+                                <div class="mb-3">
+                                    <span class="text-sm text-gray-600">Status Gizi Prediksi:</span>
+                                </div>
+                                <div class="text-3xl font-bold mb-4">
+                                    {% if prediction_result.predicted_status == 'severely stunted' %}
+                                    <span class="text-red-700">SEVERELY STUNTED</span>
+                                    {% elif prediction_result.predicted_status == 'stunted' %}
+                                    <span class="text-orange-600">STUNTED</span>
+                                    {% elif prediction_result.predicted_status == 'normal' %}
+                                    <span class="text-green-600">NORMAL</span>
+                                    {% else %}
+                                    <span class="text-blue-600">TINGGI</span>
+                                    {% endif %}
+                                </div>
+                                
+                                <div class="inline-block px-6 py-2 rounded-full text-lg font-bold mb-4 
+                                    {% if prediction_result.predicted_status == 'severely stunted' %}badge-severely-stunted
+                                    {% elif prediction_result.predicted_status == 'stunted' %}badge-stunted
+                                    {% elif prediction_result.predicted_status == 'normal' %}badge-normal
+                                    {% else %}badge-tinggi{% endif %}">
+                                    {{ prediction_result.predicted_status|title }}
+                                </div>
+                                
+                                <p class="text-gray-600 mt-2 text-sm">
+                                    {% if prediction_result.predicted_status == 'severely stunted' %}
+                                    <i class="fas fa-exclamation-triangle text-red-600 mr-1"></i>
+                                    Balita mengalami stunting parah. Perlu intervensi medis segera.
+                                    {% elif prediction_result.predicted_status == 'stunted' %}
+                                    <i class="fas fa-exclamation-circle text-orange-500 mr-1"></i>
+                                    Balita mengalami stunting. Perlu program gizi intensif.
+                                    {% elif prediction_result.predicted_status == 'normal' %}
+                                    <i class="fas fa-check-circle text-green-500 mr-1"></i>
+                                    Tinggi badan balita dalam rentang normal.
+                                    {% else %}
+                                    <i class="fas fa-star text-blue-500 mr-1"></i>
+                                    Tinggi badan balita di atas rata-rata.
+                                    {% endif %}
+                                </p>
+                            </div>
+                            
+                            <!-- Z-Score Information -->
+                            {% if prediction_result.z_score %}
+                            <div class="mb-6 bg-gray-50 p-4 rounded-lg">
+                                <h4 class="font-medium text-gray-700 mb-2">Z-Score Analysis</h4>
+                                <div class="space-y-2">
+                                    <div class="flex justify-between text-sm">
+                                        <span class="text-gray-600">Nilai Z-Score:</span>
+                                        <span class="font-bold {% if prediction_result.z_score < -3 %}text-red-600
+                                                              {% elif prediction_result.z_score < -2 %}text-orange-600
+                                                              {% else %}text-green-600{% endif %}">
+                                            {{ "%.2f"|format(prediction_result.z_score) }}
+                                        </span>
+                                    </div>
+                                    <div class="text-xs text-gray-500">
+                                        <i class="fas fa-info-circle mr-1"></i>
+                                        {% if prediction_result.z_score < -3 %}
+                                        Z-Score < -3: Severely Stunted
+                                        {% elif prediction_result.z_score < -2 %}
+                                        -3 ≤ Z-Score < -2: Stunted
+                                        {% elif prediction_result.z_score < 2 %}
+                                        -2 ≤ Z-Score ≤ 2: Normal
+                                        {% else %}
+                                        Z-Score > 2: Tinggi
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                            {% endif %}
+                            
+                            <!-- Model Performance -->
+                            <div class="mb-6">
+                                <h4 class="font-medium text-gray-700 mb-3">Performance Model</h4>
+                                <div class="space-y-3">
+                                    <div>
+                                        <div class="flex justify-between text-sm mb-1">
+                                            <span class="text-gray-600">Akurasi Model:</span>
+                                            <span class="font-bold text-gray-800">{{ prediction_result.accuracy }}%</span>
+                                        </div>
+                                        <div class="bg-gray-200 rounded-full h-2">
+                                            <div class="bg-green-600 h-2 rounded-full" style="width: {{ prediction_result.accuracy }}%"></div>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div class="flex justify-between text-sm mb-1">
+                                            <span class="text-gray-600">Confidence Score:</span>
+                                            <span class="font-bold text-gray-800">{{ prediction_result.confidence }}%</span>
+                                        </div>
+                                        <div class="bg-gray-200 rounded-full h-2">
+                                            <div class="bg-blue-600 h-2 rounded-full" style="width: {{ prediction_result.confidence }}%"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Recommendations -->
+                            <div class="border-t border-gray-200 pt-6">
+                                <h4 class="font-medium text-gray-700 mb-3">Rekomendasi</h4>
+                                <ul class="text-sm text-gray-600 space-y-2">
+                                    {% for recommendation in prediction_result.recommendations %}
+                                    <li class="flex items-start">
+                                        <i class="fas 
+                                            {% if 'segera' in recommendation or 'intensif' in recommendation %}fa-exclamation-triangle text-red-500
+                                            {% elif 'peningkatan' in recommendation %}fa-arrow-up text-blue-500
+                                            {% else %}fa-check-circle text-green-500{% endif %} 
+                                            mt-0.5 mr-2 flex-shrink-0"></i>
+                                        <span>{{ recommendation }}</span>
+                                    </li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                        </div>
+                        {% else %}
+                        <div id="prediction-placeholder" class="text-center">
+                            <div class="mb-6">
+                                <p class="text-gray-600 mb-4">Masukkan data balita untuk memprediksi status gizi</p>
+                                <div class="text-gray-400 text-6xl mb-4">
+                                    <i class="fas fa-stethoscope"></i>
+                                </div>
+                            </div>
+                            
+                            <!-- Status Gizi Categories -->
+                            <div class="p-4 bg-blue-50 rounded-lg">
+                                <h4 class="font-medium text-gray-800 mb-3">Kategori Status Gizi</h4>
+                                <div class="space-y-2">
+                                    <div class="p-3 bg-white rounded-lg">
+                                        <div class="flex justify-between items-center">
+                                            <div class="flex items-center">
+                                                <span class="badge-severely-stunted px-2 py-1 rounded text-xs mr-2">Severely Stunted</span>
+                                                <span class="text-xs text-gray-600">Z-Score < -3</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="p-3 bg-white rounded-lg">
+                                        <div class="flex justify-between items-center">
+                                            <div class="flex items-center">
+                                                <span class="badge-stunted px-2 py-1 rounded text-xs mr-2">Stunted</span>
+                                                <span class="text-xs text-gray-600">-3 ≤ Z-Score < -2</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="p-3 bg-white rounded-lg">
+                                        <div class="flex justify-between items-center">
+                                            <div class="flex items-center">
+                                                <span class="badge-normal px-2 py-1 rounded text-xs mr-2">Normal</span>
+                                                <span class="text-xs text-gray-600">-2 ≤ Z-Score ≤ 2</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="p-3 bg-white rounded-lg">
+                                        <div class="flex justify-between items-center">
+                                            <div class="flex items-center">
+                                                <span class="badge-tinggi px-2 py-1 rounded text-xs mr-2">Tinggi</span>
+                                                <span class="text-xs text-gray-600">Z-Score > 2</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Recent Predictions -->
+            {% if history %}
+            <div class="mt-8">
+                <div class="bg-white rounded-xl shadow overflow-hidden">
+                    <div class="px-6 py-4 border-b border-gray-200">
+                        <h3 class="text-lg font-bold text-gray-800">Riwayat Prediksi</h3>
+                        <p class="text-gray-600 text-sm">{{ history|length }} prediksi terakhir</p>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tanggal</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Usia</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Jenis Kelamin</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tinggi Badan</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status Gizi</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Confidence</th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-gray-200">
+                                {% for pred in history|reverse %}
+                                <tr>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ pred.tanggal }}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ pred.usia }} bln</td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        {% if pred.jenis_kelamin == 'laki-laki' %}
+                                        <span class="px-2 py-1 text-xs rounded gender-boy">
+                                            <i class="fas fa-male mr-1"></i>Laki-laki
+                                        </span>
+                                        {% else %}
+                                        <span class="px-2 py-1 text-xs rounded gender-girl">
+                                            <i class="fas fa-female mr-1"></i>Perempuan
+                                        </span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ pred.tinggi_badan }} cm</td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        {% if pred.hasil == 'severely stunted' %}
+                                        <span class="px-3 py-1 rounded-full text-xs font-medium badge-severely-stunted">Severely Stunted</span>
+                                        {% elif pred.hasil == 'stunted' %}
+                                        <span class="px-3 py-1 rounded-full text-xs font-medium badge-stunted">Stunted</span>
+                                        {% elif pred.hasil == 'normal' %}
+                                        <span class="px-3 py-1 rounded-full text-xs font-medium badge-normal">Normal</span>
+                                        {% else %}
+                                        <span class="px-3 py-1 rounded-full text-xs font-medium badge-tinggi">Tinggi</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                        <div class="flex items-center">
+                                            <span class="mr-2">{{ pred.akurasi }}%</span>
+                                            <div class="w-16 bg-gray-200 rounded-full h-2">
+                                                <div class="bg-green-600 h-2 rounded-full" style="width: {{ pred.akurasi }}%"></div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // Form validation
+        const predictBtn = document.getElementById('predict-btn');
+        const form = document.querySelector('form');
+        
+        form.addEventListener('submit', function(e) {
+            const usia = document.getElementById('usia');
+            const tinggiBadan = document.getElementById('tinggi_badan');
+            const jenisKelamin = document.querySelector('input[name="jenis_kelamin"]:checked');
+            
+            let isValid = true;
+            
+            // Reset error states
+            [usia, tinggiBadan].forEach(field => {
+                field.classList.remove('border-red-500');
+            });
+            
+            // Validate each field
+            if (!usia.value || usia.value < 0 || usia.value > 60) {
+                usia.classList.add('border-red-500');
+                isValid = false;
+            }
+            
+            if (!tinggiBadan.value || tinggiBadan.value < 30 || tinggiBadan.value > 120) {
+                tinggiBadan.classList.add('border-red-500');
+                isValid = false;
+            }
+            
+            if (!jenisKelamin) {
+                // Highlight gender selection
+                document.querySelectorAll('input[name="jenis_kelamin"]').forEach(radio => {
+                    radio.parentElement.classList.add('border-red-300');
+                });
+                isValid = false;
+            } else {
+                // Remove highlight if valid
+                document.querySelectorAll('input[name="jenis_kelamin"]').forEach(radio => {
+                    radio.parentElement.classList.remove('border-red-300');
+                });
+            }
+            
+            if (!isValid) {
+                e.preventDefault();
+                alert('Harap periksa kembali data yang diinput. Pastikan semua field wajib diisi dengan nilai yang valid.');
+            } else {
+                // Show loading
+                predictBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Memproses Prediksi...';
+                predictBtn.disabled = true;
+                
+                // Show loading overlay
+                showLoadingOverlay();
+            }
+        });
+        
+        // Calculate WHO Z-Score (simplified)
+        function calculateZScore() {
+            const usia = parseFloat(document.getElementById('usia').value);
+            const tinggiBadan = parseFloat(document.getElementById('tinggi_badan').value);
+            const jenisKelamin = document.querySelector('input[name="jenis_kelamin"]:checked');
+            
+            if (usia && tinggiBadan && jenisKelamin) {
+                // This is a simplified calculation. In real implementation,
+                // you would use WHO growth standards tables
+                const gender = jenisKelamin.value;
+                
+                // Mock WHO median values (simplified)
+                let medianHeight;
+                if (usia <= 12) {
+                    medianHeight = gender === 'laki-laki' ? 74.0 : 72.8;
+                } else if (usia <= 24) {
+                    medianHeight = gender === 'laki-laki' ? 87.1 : 85.7;
+                } else if (usia <= 36) {
+                    medianHeight = gender === 'laki-laki' ? 95.2 : 94.0;
+                } else {
+                    medianHeight = gender === 'laki-laki' ? 102.9 : 101.6;
+                }
+                
+                const sd = 2.5; // Standard deviation (simplified)
+                const zScore = (tinggiBadan - medianHeight) / sd;
+                
+                // You could display this somewhere
+                console.log('Estimated Z-Score:', zScore.toFixed(2));
+            }
+        }
+        
+        // Add event listeners for Z-Score calculation
+        document.getElementById('usia').addEventListener('input', calculateZScore);
+        document.getElementById('tinggi_badan').addEventListener('input', calculateZScore);
+        document.querySelectorAll('input[name="jenis_kelamin"]').forEach(radio => {
+            radio.addEventListener('change', calculateZScore);
+        });
+        
+        // Gender selection styling
+        document.querySelectorAll('input[name="jenis_kelamin"]').forEach(radio => {
+            radio.addEventListener('change', function() {
+                // Remove all active classes
+                document.querySelectorAll('input[name="jenis_kelamin"]').forEach(r => {
+                    r.parentElement.classList.remove('gender-boy', 'gender-girl');
+                    r.parentElement.classList.add('border-gray-200');
+                });
+                
+                // Add active class to selected
+                if (this.value === 'laki-laki') {
+                    this.parentElement.classList.add('gender-boy');
+                    this.parentElement.classList.remove('border-gray-200');
+                } else {
+                    this.parentElement.classList.add('gender-girl');
+                    this.parentElement.classList.remove('border-gray-200');
+                }
+            });
+        });
+        
+        // Auto-fill example data
+        document.querySelectorAll('.example-btn').forEach(button => {
+            button.addEventListener('click', function() {
+                const example = this.dataset.example;
+                const data = example.split(',');
+                
+                document.getElementById('usia').value = data[0];
+                document.getElementById('tinggi_badan').value = data[1];
+                
+                if (data[2] === 'laki-laki') {
+                    document.querySelector('input[name="jenis_kelamin"][value="laki-laki"]').checked = true;
+                    document.querySelector('input[name="jenis_kelamin"][value="laki-laki"]').parentElement.classList.add('gender-boy');
+                    document.querySelector('input[name="jenis_kelamin"][value="perempuan"]').parentElement.classList.remove('gender-girl');
+                } else {
+                    document.querySelector('input[name="jenis_kelamin"][value="perempuan"]').checked = true;
+                    document.querySelector('input[name="jenis_kelamin"][value="perempuan"]').parentElement.classList.add('gender-girl');
+                    document.querySelector('input[name="jenis_kelamin"][value="laki-laki"]').parentElement.classList.remove('gender-boy');
+                }
+                
+                calculateZScore();
+            });
+        });
+        
+        function showLoadingOverlay() {
+            const overlay = document.createElement('div');
+            overlay.id = 'loading-overlay';
+            overlay.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50';
+            overlay.innerHTML = `
+                <div class="bg-white rounded-xl p-8 text-center">
+                    <div class="text-blue-600 text-4xl mb-4">
+                        <i class="fas fa-spinner fa-spin"></i>
+                    </div>
+                    <h3 class="text-lg font-bold text-gray-800 mb-2">Memproses Prediksi</h3>
+                    <p class="text-gray-600">Model sedang menganalisis data balita...</p>
+                </div>
+            `;
+            document.body.appendChild(overlay);
+        }
+        
+        // Initialize gender selection if form was submitted
+        {% if request.form.get('jenis_kelamin') %}
+            const selectedGender = "{{ request.form.get('jenis_kelamin') }}";
+            if (selectedGender === 'laki-laki') {
+                document.querySelector('input[name="jenis_kelamin"][value="laki-laki"]').parentElement.classList.add('gender-boy');
+                document.querySelector('input[name="jenis_kelamin"][value="laki-laki"]').parentElement.classList.remove('border-gray-200');
+            } else {
+                document.querySelector('input[name="jenis_kelamin"][value="perempuan"]').parentElement.classList.add('gender-girl');
+                document.querySelector('input[name="jenis_kelamin"][value="perempuan"]').parentElement.classList.remove('border-gray-200');
+            }
+        {% endif %}
+    });
+</script>
+{% endblock %}
