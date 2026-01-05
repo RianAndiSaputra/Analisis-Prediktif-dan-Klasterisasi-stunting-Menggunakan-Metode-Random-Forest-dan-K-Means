@@ -1,0 +1,30 @@
+{
+  "k_value": 3,
+  "features": [
+    "umur",
+    "tinggi_badan"
+  ],
+  "cluster_stats": {
+    "0": {
+      "avg_age": 8.4,
+      "avg_height": 67.0,
+      "stunting_percentage": 39.9,
+      "color": "#f59e0b"
+    },
+    "1": {
+      "avg_age": 48.9,
+      "avg_height": 105.1,
+      "stunting_percentage": 18.3,
+      "color": "#10b981"
+    },
+    "2": {
+      "avg_age": 27.6,
+      "avg_height": 88.4,
+      "stunting_percentage": 28.4,
+      "color": "#f59e0b"
+    }
+  },
+  "timestamp": "2026-01-06T02:43:36.626053",
+  "user": "admin",
+  "total_samples": 121008
+}

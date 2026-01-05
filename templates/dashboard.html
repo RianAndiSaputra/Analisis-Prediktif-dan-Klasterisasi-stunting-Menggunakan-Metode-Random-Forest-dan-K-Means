@@ -141,13 +141,13 @@
                             <select id="dataset-selector" onchange="switchDataset(this.value)" 
                                     class="border-0 focus:ring-0 focus:border-0 text-sm dataset-selector">
                                 <option value="all" {% if selected_dataset == 'all' %}selected{% endif %}>
-                                    📊 Semua Dataset ({{ dataset_info.total_combined }} data)
+                                     Semua Dataset ({{ dataset_info.total_combined }} data)
                                 </option>
                                 <option value="kaggle" {% if selected_dataset == 'kaggle' %}selected{% endif %}>
-                                    📁 Dataset Kaggle ({{ dataset_info.kaggle_count }} data)
+                                     Dataset Kaggle ({{ dataset_info.kaggle_count }} data)
                                 </option>
                                 <option value="predictions" {% if selected_dataset == 'predictions' %}selected{% endif %}>
-                                    🤖 Dataset Prediksi ({{ dataset_info.prediction_count }} data)
+                                     Dataset Prediksi ({{ dataset_info.prediction_count }} data)
                                 </option>
                             </select>
                         </div>

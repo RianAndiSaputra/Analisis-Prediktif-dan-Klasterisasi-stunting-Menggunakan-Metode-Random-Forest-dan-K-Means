@@ -1,11 +1,12 @@
 """
 app.py - Sistem Analisis Stunting Lengkap dengan Multi-Dataset Dashboard
-Versi terbaru dengan perbaikan clustering
+Versi terbaru dengan semua perbaikan clustering
 """
 
 import os
 import json
 import csv
+import io
 import pandas as pd
 import numpy as np
 from sklearn.cluster import KMeans
@@ -57,13 +58,12 @@ def load_user(user_id):
 KAGGLE_DATASET_PATH = 'data/data_balita.csv'
 PREDICTIONS_FILE = 'data/predictions/prediction_history.csv'
 COMBINED_DATASET_CACHE = 'data/combined_dataset_cache.csv'
-CLUSTERING_RESULTS_FILE = 'hasil_clustering.csv'
-CLUSTERING_METADATA_FILE = 'clustering_metadata.json'
 
 # Dataset session management
 class DatasetManager:
     def __init__(self):
         self.current_dataset = 'all'  # 'kaggle', 'predictions', 'all'
+        self.dataset_cache = {}
     
     def load_kaggle_dataset(self):
         """Memuat dataset Kaggle"""
@@ -85,15 +85,11 @@ class DatasetManager:
             if os.path.exists(PREDICTIONS_FILE):
                 data = pd.read_csv(PREDICTIONS_FILE)
                 # Rename columns untuk konsistensi
-                column_renames = {}
-                if 'usia' in data.columns and 'umur' not in data.columns:
-                    column_renames['usia'] = 'umur'
-                if 'predicted_status' in data.columns and 'status_gizi' not in data.columns:
-                    column_renames['predicted_status'] = 'status_gizi'
-                
-                if column_renames:
-                    data = data.rename(columns=column_renames)
-                
+                data = data.rename(columns={
+                    'usia': 'umur',
+                    'predicted_status': 'status_gizi',
+                })
+                # Tambahkan source
                 data['source'] = 'prediction'
                 return data
             else:
@@ -125,10 +121,27 @@ class DatasetManager:
         combined_data = pd.DataFrame()
         
         if not kaggle_data.empty:
-            combined_data = pd.concat([combined_data, kaggle_data], ignore_index=True)
+            # Pilih kolom yang diperlukan dari Kaggle
+            kaggle_cols = []
+            for col in ['umur', 'Umur (bulan)', 'jenis_kelamin', 'Jenis Kelamin', 
+                       'tinggi_badan', 'Tinggi Badan (cm)', 'status_gizi', 'Status Gizi']:
+                if col in kaggle_data.columns:
+                    kaggle_cols.append(col)
+            
+            if kaggle_cols:
+                kaggle_data = kaggle_data[kaggle_cols]
+                combined_data = pd.concat([combined_data, kaggle_data], ignore_index=True)
         
         if not pred_data.empty:
-            combined_data = pd.concat([combined_data, pred_data], ignore_index=True)
+            # Pilih kolom yang diperlukan dari predictions
+            pred_cols = []
+            for col in ['umur', 'jenis_kelamin', 'tinggi_badan', 'status_gizi']:
+                if col in pred_data.columns:
+                    pred_cols.append(col)
+            
+            if pred_cols:
+                pred_data = pred_data[pred_cols]
+                combined_data = pd.concat([combined_data, pred_data], ignore_index=True)
         
         # Standardize column names
         column_mapping = {
@@ -293,9 +306,28 @@ def get_prediction_stats():
         # Prediksi untuk user saat ini
         user_predictions = len(df[df['user_id'] == current_user.id])
         
+        # Stats untuk usia dan tinggi
+        if 'usia' in df.columns and 'tinggi_badan' in df.columns:
+            age_stats = {
+                'avg': df['usia'].mean(),
+                'min': df['usia'].min(),
+                'max': df['usia'].max()
+            }
+            height_stats = {
+                'avg': df['tinggi_badan'].mean(),
+                'min': df['tinggi_badan'].min(),
+                'max': df['tinggi_badan'].max()
+            }
+        else:
+            age_stats = height_stats = None
+        
         return {
             'total_predictions': total_all,
-            'user_predictions': user_predictions
+            'user_predictions': user_predictions,
+            'prediction_stats': {
+                'age': age_stats,
+                'height': height_stats
+            }
         }
         
     except Exception as e:
@@ -516,133 +548,6 @@ def get_sample_data(data, dataset_type='all', sample_size=10):
         })
     
     return sample_data
-
-def prepare_chart_data(data):
-    """Mempersiapkan data untuk scatter plot"""
-    if data.empty or 'cluster' not in data.columns:
-        return None
-    
-    # Identifikasi kolom
-    age_col = None
-    height_col = None
-    
-    for col in ['umur', 'Umur (bulan)', 'usia']:
-        if col in data.columns:
-            age_col = col
-            break
-    
-    for col in ['tinggi_badan', 'Tinggi Badan (cm)']:
-        if col in data.columns:
-            height_col = col
-            break
-    
-    if not age_col or not height_col:
-        return None
-    
-    # Konversi ke numeric
-    data[age_col] = pd.to_numeric(data[age_col], errors='coerce')
-    data[height_col] = pd.to_numeric(data[height_col], errors='coerce')
-    
-    # Hapus NaN
-    data = data.dropna(subset=[age_col, height_col, 'cluster'])
-    
-    # Siapkan data per cluster
-    clusters = sorted(data['cluster'].unique())
-    
-    datasets = []
-    colors = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6']
-    
-    for i, cluster_id in enumerate(clusters):
-        cluster_data = data[data['cluster'] == cluster_id]
-        
-        # Ambil sample untuk performa (max 200 titik per cluster)
-        sample_size = min(200, len(cluster_data))
-        if sample_size < len(cluster_data):
-            cluster_data = cluster_data.sample(n=sample_size, random_state=42)
-        
-        datasets.append({
-            'label': f'Cluster {cluster_id}',
-            'data': [
-                {'x': float(row[age_col]), 'y': float(row[height_col])}
-                for _, row in cluster_data.iterrows()
-            ],
-            'backgroundColor': colors[i % len(colors)] + '80',  # 80 = 50% opacity
-            'borderColor': colors[i % len(colors)],
-            'borderWidth': 1,
-            'pointRadius': 5,
-            'pointHoverRadius': 7
-        })
-    
-    return {
-        'datasets': datasets
-    }
-
-def prepare_distribution_data(data):
-    """Mempersiapkan data untuk distribution chart"""
-    if data.empty or 'cluster' not in data.columns:
-        return None
-    
-    # Identifikasi kolom status gizi
-    status_col = None
-    for col in ['status_gizi', 'Status Gizi', 'predicted_status']:
-        if col in data.columns:
-            status_col = col
-            break
-    
-    if not status_col:
-        return None
-    
-    # Kategorikan status
-    status_categories = ['severely stunted', 'stunted', 'normal', 'tinggi']
-    
-    # Siapkan data per cluster
-    clusters = sorted(data['cluster'].unique())
-    
-    # Buat dataset untuk setiap status
-    datasets = []
-    status_colors = {
-        'severely stunted': '#dc2626',
-        'stunted': '#ea580c',
-        'normal': '#16a34a',
-        'tinggi': '#2563eb'
-    }
-    
-    for status in status_categories:
-        status_data = []
-        
-        for cluster_id in clusters:
-            cluster_data = data[data['cluster'] == cluster_id]
-            
-            if status_col in cluster_data.columns:
-                # Hitung jumlah dengan status ini
-                count = 0
-                for val in cluster_data[status_col]:
-                    if isinstance(val, str):
-                        if status == 'severely stunted' and ('severely' in val.lower() or 'parah' in val.lower()):
-                            count += 1
-                        elif status == 'stunted' and 'stunted' in val.lower() and 'severely' not in val.lower():
-                            count += 1
-                        elif status == 'normal' and 'normal' in val.lower():
-                            count += 1
-                        elif status == 'tinggi' and 'tinggi' in val.lower():
-                            count += 1
-                
-                status_data.append(count)
-            else:
-                status_data.append(0)
-        
-        datasets.append({
-            'label': status.title(),
-            'data': status_data,
-            'backgroundColor': status_colors.get(status, '#6b7280'),
-            'borderColor': status_colors.get(status, '#6b7280'),
-            'borderWidth': 1
-        })
-    
-    return {
-        'labels': [f'Cluster {c}' for c in clusters],
-        'datasets': datasets
-    }
 
 def calculate_z_score(usia, jenis_kelamin, tinggi_badan):
     """Menghitung Z-Score berdasarkan WHO growth standards (simplified)"""
@@ -975,9 +880,10 @@ def clustering():
             k_value = int(request.form.get('k_value', 3))
             features_input = request.form.get('features', '["umur", "tinggi_badan"]')
             
-            if features_input.startswith('['):
+            # Parse features dari JSON
+            try:
                 features = json.loads(features_input)
-            else:
+            except:
                 features = ['umur', 'tinggi_badan']
             
             print(f"Memproses clustering dengan k={k_value}, features={features}")
@@ -991,173 +897,125 @@ def clustering():
                     'message': 'Dataset tidak ditemukan atau kosong'
                 }), 400
             
-            # Bersihkan data - hapus baris dengan nilai NaN untuk fitur yang dipilih
-            data_clean = data.copy()
-            
-            # Identifikasi kolom yang sesuai dengan fitur
-            feature_columns = []
+            # Normalisasi nama kolom untuk konsistensi
             column_mapping = {
-                'umur': ['umur', 'Umur (bulan)', 'usia'],
-                'tinggi_badan': ['tinggi_badan', 'Tinggi Badan (cm)'],
-                'jenis_kelamin': ['jenis_kelamin', 'Jenis Kelamin']
+                'Umur (bulan)': 'umur',
+                'usia': 'umur',
+                'Tinggi Badan (cm)': 'tinggi_badan',
+                'Jenis Kelamin': 'jenis_kelamin',
+                'Status Gizi': 'status_gizi'
             }
             
-            for feature in features:
-                if feature in column_mapping:
-                    for col in column_mapping[feature]:
-                        if col in data_clean.columns:
-                            feature_columns.append(col)
-                            # Hapus baris dengan NaN untuk kolom ini
-                            data_clean = data_clean.dropna(subset=[col])
-                            break
+            for old_col, new_col in column_mapping.items():
+                if old_col in data.columns and new_col not in data.columns:
+                    data[new_col] = data[old_col]
             
-            if not feature_columns:
+            # Pastikan kolom yang diperlukan ada
+            data = data.copy()
+            if 'umur' in data.columns:
+                data['umur'] = pd.to_numeric(data['umur'], errors='coerce')
+            if 'tinggi_badan' in data.columns:
+                data['tinggi_badan'] = pd.to_numeric(data['tinggi_badan'], errors='coerce')
+            
+            # Siapkan fitur untuk clustering
+            X_data = []
+            feature_names = []
+            
+            for feature in features:
+                if feature == 'umur' and 'umur' in data.columns:
+                    X_data.append(data['umur'].fillna(0).values)
+                    feature_names.append('umur')
+                elif feature == 'tinggi_badan' and 'tinggi_badan' in data.columns:
+                    X_data.append(data['tinggi_badan'].fillna(0).values)
+                    feature_names.append('tinggi_badan')
+                elif feature == 'jenis_kelamin' and 'jenis_kelamin' in data.columns:
+                    # Encode gender: laki-laki=0, perempuan=1
+                    gender_encoded = data['jenis_kelamin'].astype(str).apply(
+                        lambda x: 0 if 'laki' in x.lower() else 1 if 'perempuan' in x.lower() else 0
+                    )
+                    X_data.append(gender_encoded.values)
+                    feature_names.append('jenis_kelamin')
+            
+            if not X_data:
                 return jsonify({
                     'success': False,
                     'message': 'Tidak ada fitur yang valid untuk clustering'
                 }), 400
             
-            # Siapkan fitur untuk clustering
-            X = []
-            for feature in features:
-                if feature == 'umur':
-                    # Cari kolom umur
-                    for col in ['umur', 'Umur (bulan)', 'usia']:
-                        if col in data_clean.columns:
-                            X.append(pd.to_numeric(data_clean[col], errors='coerce').fillna(0).values)
-                            break
-                elif feature == 'tinggi_badan':
-                    # Cari kolom tinggi badan
-                    for col in ['tinggi_badan', 'Tinggi Badan (cm)']:
-                        if col in data_clean.columns:
-                            X.append(pd.to_numeric(data_clean[col], errors='coerce').fillna(0).values)
-                            break
-                elif feature == 'jenis_kelamin':
-                    # Cari kolom jenis kelamin
-                    for col in ['jenis_kelamin', 'Jenis Kelamin']:
-                        if col in data_clean.columns:
-                            # Konversi ke numeric: laki-laki=0, perempuan=1
-                            gender_map = {'laki-laki': 0, 'laki': 0, 'male': 0, 
-                                         'perempuan': 1, 'perempuan': 1, 'female': 1}
-                            gender_numeric = data_clean[col].astype(str).str.lower().map(gender_map).fillna(0)
-                            X.append(gender_numeric.values)
-                            break
-            
-            if not X or len(X[0]) == 0:
-                return jsonify({
-                    'success': False,
-                    'message': 'Tidak ada data yang valid untuk clustering'
-                }), 400
-            
             # Transpose agar shape (n_samples, n_features)
-            X_array = np.array(X).T
+            X = np.column_stack(X_data)
             
-            # Normalisasi data
+            # Normalisasi data (kecuali untuk gender jika hanya 0/1)
             scaler = StandardScaler()
-            X_scaled = scaler.fit_transform(X_array)
+            X_scaled = scaler.fit_transform(X)
             
             # Lakukan clustering dengan optimasi
-            print(f"Memulai K-Means clustering dengan {len(X_scaled)} samples...")
+            print(f"Memulai K-Means clustering dengan {len(X)} samples...")
             kmeans = KMeans(n_clusters=k_value, random_state=42, n_init=10, max_iter=300)
             clusters = kmeans.fit_predict(X_scaled)
             
-            # Tambahkan cluster ke data asli
-            data_clean = data_clean.iloc[:len(clusters)].copy()  # Pastikan ukuran sesuai
-            data_clean['cluster'] = clusters
+            # Tambahkan cluster ke data
+            data['cluster'] = clusters
             
-            # Interpretasi cluster berdasarkan persentase stunting dalam cluster
+            # Interpretasi cluster berdasarkan rata-rata tinggi badan dan status gizi
             cluster_interpretation = {}
-            cluster_stats = {}
             
             for cluster_id in range(k_value):
-                cluster_data = data_clean[data_clean['cluster'] == cluster_id]
+                cluster_data = data[data['cluster'] == cluster_id]
                 
-                # Hitung statistik untuk cluster
-                age_col = None
-                height_col = None
+                # Hitung statistik cluster
+                if 'tinggi_badan' in cluster_data.columns:
+                    avg_height = cluster_data['tinggi_badan'].mean()
+                else:
+                    avg_height = 0
                 
-                for col in ['umur', 'Umur (bulan)', 'usia']:
-                    if col in cluster_data.columns:
-                        age_col = col
-                        break
-                
-                for col in ['tinggi_badan', 'Tinggi Badan (cm)']:
-                    if col in cluster_data.columns:
-                        height_col = col
-                        break
-                
-                # Hitung rata-rata
-                avg_age = 0
-                avg_height = 0
-                
-                if age_col:
-                    avg_age = round(cluster_data[age_col].mean(), 1)
-                
-                if height_col:
-                    avg_height = round(cluster_data[height_col].mean(), 1)
+                if 'umur' in cluster_data.columns:
+                    avg_age = cluster_data['umur'].mean()
+                else:
+                    avg_age = 0
                 
                 # Hitung persentase stunting dalam cluster
                 stunting_count = 0
-                if 'status_gizi' in cluster_data.columns:
-                    status_col = 'status_gizi'
-                elif 'Status Gizi' in cluster_data.columns:
-                    status_col = 'Status Gizi'
-                elif 'predicted_status' in cluster_data.columns:
-                    status_col = 'predicted_status'
-                else:
-                    status_col = None
+                total_count = len(cluster_data)
                 
-                if status_col:
-                    for status in cluster_data[status_col]:
+                if 'status_gizi' in cluster_data.columns:
+                    for status in cluster_data['status_gizi']:
                         if isinstance(status, str):
-                            if 'stunted' in status.lower():
+                            status_lower = status.lower()
+                            if 'stunted' in status_lower or 'pendek' in status_lower:
                                 stunting_count += 1
                 
-                stunting_percentage = (stunting_count / len(cluster_data)) * 100 if len(cluster_data) > 0 else 0
+                stunting_percentage = (stunting_count / total_count * 100) if total_count > 0 else 0
                 
-                # Tentukan interpretasi berdasarkan persentase stunting
+                # Tentukan interpretasi berdasarkan kriteria
                 if stunting_percentage > 40:
                     interpretation = "Risiko Stunting Tinggi"
-                    color = "#ef4444"  # red
                 elif stunting_percentage > 20:
                     interpretation = "Risiko Stunting Sedang"
-                    color = "#f59e0b"  # yellow
                 else:
                     interpretation = "Risiko Stunting Rendah"
-                    color = "#10b981"  # green
                 
                 cluster_interpretation[cluster_id] = interpretation
-                cluster_stats[cluster_id] = {
-                    'avg_age': avg_age,
-                    'avg_height': avg_height,
-                    'stunting_percentage': round(stunting_percentage, 1),
-                    'color': color
-                }
             
-            data_clean['interpretasi'] = data_clean['cluster'].map(cluster_interpretation)
+            data['interpretasi'] = data['cluster'].map(cluster_interpretation)
             
-            # Simpan hasil clustering dengan metadata
-            clustering_metadata = {
-                'k_value': k_value,
-                'features': features,
-                'cluster_stats': cluster_stats,
-                'timestamp': datetime.now().isoformat(),
-                'user': current_user.id,
-                'total_samples': len(data_clean)
-            }
+            # Simpan hasil ke CSV
+            output_file = 'hasil_clustering.csv'
+            # Pilih hanya kolom yang relevan
+            output_cols = []
+            for col in ['umur', 'jenis_kelamin', 'tinggi_badan', 'status_gizi', 'cluster', 'interpretasi']:
+                if col in data.columns:
+                    output_cols.append(col)
             
-            # Simpan data dan metadata
-            data_clean.to_csv(CLUSTERING_RESULTS_FILE, index=False)
-            with open(CLUSTERING_METADATA_FILE, 'w') as f:
-                json.dump(clustering_metadata, f, indent=2)
-            
-            print(f"✓ Clustering selesai. Hasil disimpan.")
+            data[output_cols].to_csv(output_file, index=False)
+            print(f"✓ Clustering selesai. Hasil disimpan ke {output_file}")
             
             return jsonify({
                 'success': True,
                 'message': f'Clustering berhasil dengan k={k_value}',
                 'total_clusters': k_value,
-                'data_count': len(data_clean)
+                'data_count': len(data),
+                'features_used': feature_names
             })
             
         except Exception as e:
@@ -1175,135 +1033,157 @@ def clustering():
     
     try:
         # Cek apakah sudah ada hasil clustering
-        has_clustering = os.path.exists(CLUSTERING_RESULTS_FILE)
+        has_clustering = os.path.exists('hasil_clustering.csv')
         
-        # Load metadata jika ada
-        metadata = {}
-        if os.path.exists(CLUSTERING_METADATA_FILE):
-            with open(CLUSTERING_METADATA_FILE, 'r') as f:
-                metadata = json.load(f)
-        
+        # Data untuk chart
         chart_data = None
         
         if has_clustering:
-            # Gunakan dataset clustering
-            total_data = sum(1 for _ in open(CLUSTERING_RESULTS_FILE)) - 1
-            skip_rows = (page - 1) * per_page
+            # Baca data clustering
+            clustered_data = pd.read_csv('hasil_clustering.csv')
+            total_data = len(clustered_data)
             
-            # Baca data untuk chart (gunakan sample untuk performa)
-            all_clustered_data = pd.read_csv(CLUSTERING_RESULTS_FILE)
-            
-            # Persiapan data untuk chart
-            if not all_clustered_data.empty and 'cluster' in all_clustered_data.columns:
-                # Siapkan data scatter plot
-                scatter_data = prepare_chart_data(all_clustered_data)
-                
-                # Siapkan data distribution chart
-                distribution_data = prepare_distribution_data(all_clustered_data)
-                
-                chart_data = {
-                    'scatter': scatter_data,
-                    'distribution': distribution_data
-                }
-            
-            # Baca data untuk tabel (paginasi)
-            if skip_rows > 0 and skip_rows < total_data:
-                clustered_data = pd.read_csv(CLUSTERING_RESULTS_FILE, 
-                                            skiprows=range(1, skip_rows + 1),
-                                            nrows=per_page)
-            else:
-                clustered_data = pd.read_csv(CLUSTERING_RESULTS_FILE, nrows=per_page)
+            # Pagination
+            start_idx = (page - 1) * per_page
+            end_idx = start_idx + per_page
+            paginated_data = clustered_data.iloc[start_idx:end_idx]
             
             # Format data untuk template
             balita_data = []
-            for idx, row in clustered_data.iterrows():
-                # Temukan kolom yang ada
-                age_val = row.get('umur', row.get('Umur (bulan)', row.get('usia', 0)))
-                gender_val = row.get('jenis_kelamin', row.get('Jenis Kelamin', ''))
-                height_val = row.get('tinggi_badan', row.get('Tinggi Badan (cm)', 0))
-                status_val = row.get('status_gizi', row.get('Status Gizi', row.get('predicted_status', '')))
+            for idx, row in paginated_data.iterrows():
+                # Format umur untuk display
+                umur_val = row.get('umur', 0)
+                try:
+                    umur_display = int(float(umur_val))
+                except:
+                    umur_display = umur_val
                 
                 balita_data.append({
-                    'umur': age_val,
-                    'jenis_kelamin': gender_val,
-                    'tinggi_badan': height_val,
-                    'status_gizi': status_val,
-                    'klaster': int(row.get('cluster', -1)),
+                    'umur': umur_display,
+                    'jenis_kelamin': row.get('jenis_kelamin', ''),
+                    'tinggi_badan': row.get('tinggi_badan', 0),
+                    'status_gizi': row.get('status_gizi', ''),
+                    'klaster': row.get('cluster', -1),
                     'interpretasi': row.get('interpretasi', '')
                 })
             
             # Hitung summary per cluster
             cluster_summary = []
-            if has_clustering and 'cluster_stats' in metadata:
-                for cluster_id in sorted(metadata['cluster_stats'].keys()):
-                    stats = metadata['cluster_stats'][int(cluster_id)]
-                    cluster_data = all_clustered_data[all_clustered_data['cluster'] == int(cluster_id)]
-                    count = len(cluster_data)
-                    percentage = round((count / len(all_clustered_data)) * 100, 1) if len(all_clustered_data) > 0 else 0
+            colors = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6']
+            
+            for cluster_id in sorted(clustered_data['cluster'].unique()):
+                cluster_data = clustered_data[clustered_data['cluster'] == cluster_id]
+                count = len(cluster_data)
+                percentage = round((count / total_data) * 100, 1)
+                
+                color = colors[cluster_id % len(colors)]
+                
+                # Get averages
+                avg_age = 0
+                avg_height = 0
+                
+                if 'umur' in cluster_data.columns:
+                    try:
+                        avg_age = round(cluster_data['umur'].astype(float).mean(), 1)
+                    except:
+                        pass
+                
+                if 'tinggi_badan' in cluster_data.columns:
+                    try:
+                        avg_height = round(cluster_data['tinggi_badan'].astype(float).mean(), 1)
+                    except:
+                        pass
+                
+                interpretation = cluster_data['interpretasi'].iloc[0] if 'interpretasi' in cluster_data.columns else f'Cluster {cluster_id}'
+                
+                cluster_summary.append({
+                    'id': int(cluster_id),
+                    'count': count,
+                    'percentage': percentage,
+                    'color': color,
+                    'avg_age': avg_age,
+                    'avg_height': avg_height,
+                    'interpretation': interpretation
+                })
+            
+            # Siapkan data untuk chart (Scatter plot)
+            if 'umur' in clustered_data.columns and 'tinggi_badan' in clustered_data.columns:
+                scatter_datasets = []
+                
+                for cluster_id in sorted(clustered_data['cluster'].unique()):
+                    cluster_data = clustered_data[clustered_data['cluster'] == cluster_id]
                     
-                    cluster_summary.append({
-                        'id': int(cluster_id),
-                        'count': count,
-                        'percentage': percentage,
-                        'color': stats['color'],
-                        'avg_age': stats['avg_age'],
-                        'avg_height': stats['avg_height'],
-                        'interpretation': cluster_data['interpretasi'].iloc[0] if 'interpretasi' in cluster_data.columns else f'Cluster {cluster_id}'
-                    })
-            elif has_clustering:
-                # Fallback jika metadata tidak ada
-                for cluster_id in sorted(all_clustered_data['cluster'].unique()):
-                    cluster_data = all_clustered_data[all_clustered_data['cluster'] == cluster_id]
-                    count = len(cluster_data)
-                    percentage = round((count / len(all_clustered_data)) * 100, 1)
+                    # Ambil sample untuk chart agar tidak terlalu banyak
+                    if len(cluster_data) > 100:
+                        sample_data = cluster_data.sample(n=100, random_state=42)
+                    else:
+                        sample_data = cluster_data
                     
-                    colors = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6']
-                    color = colors[cluster_id % len(colors)]
+                    scatter_data = []
+                    for _, row in sample_data.iterrows():
+                        try:
+                            umur = float(row['umur'])
+                            tinggi = float(row['tinggi_badan'])
+                            scatter_data.append({'x': umur, 'y': tinggi})
+                        except:
+                            continue
                     
-                    # Hitung rata-rata
-                    age_col = None
-                    height_col = None
+                    if scatter_data:
+                        scatter_datasets.append({
+                            'label': f'Cluster {cluster_id}',
+                            'data': scatter_data,
+                            'backgroundColor': colors[cluster_id % len(colors)],
+                            'borderColor': colors[cluster_id % len(colors)],
+                            'pointRadius': 6,
+                            'pointHoverRadius': 8
+                        })
+                
+                # Siapkan data untuk distribution chart
+                distribution_datasets = []
+                if 'status_gizi' in clustered_data.columns:
+                    status_categories = ['Severely Stunted', 'Stunted', 'Normal', 'Tinggi']
+                    status_colors = ['#ef4444', '#f97316', '#22c55e', '#3b82f6']
                     
-                    for col in ['umur', 'Umur (bulan)', 'usia']:
-                        if col in cluster_data.columns:
-                            age_col = col
-                            break
+                    for cluster_id in sorted(clustered_data['cluster'].unique()):
+                        cluster_data = clustered_data[clustered_data['cluster'] == cluster_id]
+                        
+                        counts = []
+                        for status in status_categories:
+                            status_lower = status.lower()
+                            count = sum(1 for s in cluster_data['status_gizi'].astype(str).str.lower() 
+                                      if status_lower in s)
+                            counts.append(count)
+                        
+                        distribution_datasets.append({
+                            'label': f'Cluster {cluster_id}',
+                            'data': counts,
+                            'backgroundColor': colors[cluster_id % len(colors)],
+                            'borderColor': colors[cluster_id % len(colors)],
+                            'borderWidth': 1
+                        })
                     
-                    for col in ['tinggi_badan', 'Tinggi Badan (cm)']:
-                        if col in cluster_data.columns:
-                            height_col = col
-                            break
-                    
-                    avg_age = round(cluster_data[age_col].mean(), 1) if age_col else 0
-                    avg_height = round(cluster_data[height_col].mean(), 1) if height_col else 0
-                    
-                    # Tentukan interpretasi
-                    interpretation_map = {
-                        0: "Risiko Stunting Tinggi",
-                        1: "Risiko Stunting Sedang",
-                        2: "Risiko Stunting Rendah",
-                        3: "Tidak Berisiko",
-                        4: "Perlu Pemantauan"
+                    distribution_chart_data = {
+                        'labels': status_categories,
+                        'datasets': distribution_datasets
                     }
-                    
-                    interpretation = interpretation_map.get(cluster_id, f"Cluster {cluster_id}")
-                    
-                    cluster_summary.append({
-                        'id': cluster_id,
-                        'count': count,
-                        'percentage': percentage,
-                        'color': color,
-                        'avg_age': avg_age,
-                        'avg_height': avg_height,
-                        'interpretation': interpretation
-                    })
+                else:
+                    distribution_chart_data = None
+                
+                chart_data = {
+                    'scatter': {
+                        'datasets': scatter_datasets
+                    },
+                    'distribution': distribution_chart_data
+                }
+            else:
+                chart_data = None
             
             return render_template('clustering.html',
                                  balita_data=balita_data,
                                  total_data=total_data,
                                  has_clustering=has_clustering,
                                  cluster_summary=cluster_summary,
-                                 chart_data=chart_data,
+                                 chart_data=json.dumps(chart_data) if chart_data else None,
                                  page=page,
                                  total_pages=(total_data + per_page - 1) // per_page)
         else:
@@ -1312,22 +1192,36 @@ def clustering():
             total_data = len(data) if not data.empty else 0
             
             if not data.empty:
-                skip_rows = (page - 1) * per_page
-                if len(data) > skip_rows:
-                    sample_data = data.iloc[skip_rows:skip_rows + per_page]
+                # Pagination
+                start_idx = (page - 1) * per_page
+                end_idx = start_idx + per_page
+                if len(data) > start_idx:
+                    paginated_data = data.iloc[start_idx:end_idx]
                 else:
-                    sample_data = data
+                    paginated_data = data
                 
                 balita_data = []
-                for idx, row in sample_data.iterrows():
-                    # Temukan kolom yang ada
-                    age_val = row.get('umur', row.get('Umur (bulan)', row.get('usia', '')))
+                for idx, row in paginated_data.iterrows():
+                    # Cari kolom umur
+                    umur_val = ''
+                    for col in ['umur', 'Umur (bulan)', 'usia']:
+                        if col in row:
+                            umur_val = row[col]
+                            break
+                    
+                    # Format umur
+                    try:
+                        umur_display = int(float(umur_val))
+                    except:
+                        umur_display = umur_val
+                    
+                    # Cari kolom lainnya
                     gender_val = row.get('jenis_kelamin', row.get('Jenis Kelamin', ''))
-                    height_val = row.get('tinggi_badan', row.get('Tinggi Badan (cm)', ''))
+                    height_val = row.get('tinggi_badan', row.get('Tinggi Badan (cm)', 0))
                     status_val = row.get('status_gizi', row.get('Status Gizi', row.get('predicted_status', '')))
                     
                     balita_data.append({
-                        'umur': age_val,
+                        'umur': umur_display,
                         'jenis_kelamin': gender_val,
                         'tinggi_badan': height_val,
                         'status_gizi': status_val,
@@ -1369,12 +1263,22 @@ def clustering():
 @app.route('/download-clustering-results')
 @login_required
 def download_clustering_results():
+    """Download hasil clustering"""
     try:
-        if os.path.exists(CLUSTERING_RESULTS_FILE):
+        if os.path.exists('hasil_clustering.csv'):
+            # Baca data
+            data = pd.read_csv('hasil_clustering.csv')
+            
+            # Buat file response
+            output = io.StringIO()
+            data.to_csv(output, index=False)
+            output.seek(0)
+            
             return send_file(
-                CLUSTERING_RESULTS_FILE,
+                io.BytesIO(output.getvalue().encode('utf-8')),
                 as_attachment=True,
-                download_name=f'hasil_clustering_{datetime.now().strftime("%Y%m%d_%H%M%S")}.csv'
+                download_name=f'hasil_clustering_{datetime.now().strftime("%Y%m%d_%H%M%S")}.csv',
+                mimetype='text/csv'
             )
         else:
             flash('Belum ada hasil clustering yang tersedia', 'error')

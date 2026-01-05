@@ -8,3 +8,5 @@ timestamp,user_id,user_name,user_email,usia,jenis_kelamin,tinggi_badan,predicted
 2025-12-21T23:04:13.530996,admin,Administrator,admin@stunting.com,17.0,perempuan,81.0,normal,-1.57,85.0,92.5
 2025-12-26T01:23:10.891002,admin,Administrator,admin@stunting.com,14.0,laki-laki,55.0,severely stunted,-10.35,95.0,92.5
 2026-01-05T22:05:11.767672,admin,Administrator,admin@stunting.com,17.0,laki-laki,80.0,stunted,-2.29,85.0,92.5
+2026-01-06T02:46:29.617346,admin,Administrator,admin@stunting.com,17.0,perempuan,80.0,normal,-1.9,85.0,92.5
+2026-01-06T02:47:24.690647,admin,Administrator,admin@stunting.com,19.0,laki-laki,65.0,severely stunted,-7.13,95.0,92.5

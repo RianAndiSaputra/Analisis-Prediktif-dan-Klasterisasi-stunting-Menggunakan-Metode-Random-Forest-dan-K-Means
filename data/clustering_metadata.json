@@ -1,0 +1,10 @@
+{
+  "k_value": 3,
+  "features": [
+    "umur",
+    "tinggi_badan",
+    "jenis_kelamin"
+  ],
+  "total_samples": 121008,
+  "timestamp": "2026-01-06T02:41:28.360407"
+}
