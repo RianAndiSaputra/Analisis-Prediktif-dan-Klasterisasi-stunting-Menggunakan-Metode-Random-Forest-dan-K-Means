@@ -24,7 +24,7 @@
         color: #1d4ed8 !important;
     }
     .page-transition {
-        animation: fadeIn 0.5s ease;
+        animation: fadeIn 0.3s ease;
     }
     @keyframes fadeIn {
         from { opacity: 0; }
@@ -35,10 +35,48 @@
     .cluster-2 { border-left-color: #10b981 !important; }
     .cluster-3 { border-left-color: #3b82f6 !important; }
     .cluster-4 { border-left-color: #8b5cf6 !important; }
+    
+    /* Loading overlay */
+    .loading-overlay {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.7);
+        z-index: 9999;
+        justify-content: center;
+        align-items: center;
+    }
+    .loading-overlay.active {
+        display: flex;
+    }
+    .spinner {
+        width: 50px;
+        height: 50px;
+        border: 5px solid #f3f3f3;
+        border-top: 5px solid #3b82f6;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+    }
+    @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
 </style>
 {% endblock %}
 
 {% block content %}
+<!-- Loading Overlay -->
+<div class="loading-overlay" id="loadingOverlay">
+    <div class="text-center">
+        <div class="spinner mx-auto mb-4"></div>
+        <p class="text-white text-lg font-medium" id="loadingText">Memproses clustering...</p>
+        <p class="text-gray-300 text-sm mt-2" id="loadingSubtext">Mohon tunggu, ini mungkin memakan waktu beberapa detik</p>
+    </div>
+</div>
+
 <div class="flex h-screen">
     <!-- Sidebar -->
     <div class="sidebar-transition w-64 bg-white shadow-lg border-r border-gray-200 flex flex-col">
@@ -111,7 +149,7 @@
                     <div>
                         <h4 class="font-bold text-blue-800">Informasi Dataset</h4>
                         <p class="text-blue-700 text-sm mt-1">
-                            Dataset berisi {{ total_data }} data balita dengan variabel: 
+                            Dataset berisi <span class="font-bold">{{ "{:,}".format(total_data) }}</span> data balita dengan variabel: 
                             <span class="font-medium">Umur (bulan)</span>, 
                             <span class="font-medium">Jenis Kelamin</span>, 
                             <span class="font-medium">Tinggi Badan (cm)</span>, dan 
@@ -141,11 +179,13 @@
                             <i class="fas fa-cogs mr-2"></i>
                             Proses Klastering
                         </button>
+                        {% if has_clustering %}
                         <button id="download-results" 
                                 class="bg-green-600 hover:bg-green-700 text-white font-medium py-3 px-6 rounded-lg transition duration-300 shadow-md hover:shadow-lg">
                             <i class="fas fa-download mr-2"></i>
                             Download Hasil
                         </button>
+                        {% endif %}
                     </div>
                 </div>
                 
@@ -176,7 +216,6 @@
                     <h3 class="text-lg font-bold text-gray-800 mb-4">Ringkasan Klaster</h3>
                     
                     <div class="space-y-4" id="cluster-summary">
-                        <!-- Summary cards akan diisi oleh JavaScript -->
                         {% if cluster_summary %}
                             {% for cluster in cluster_summary %}
                             <div class="bg-white rounded-xl shadow p-5 border-l-4 cluster-{{ cluster.id }}">
@@ -186,7 +225,7 @@
                                         <p class="text-sm text-gray-600 mt-1">{{ cluster.interpretation }}</p>
                                     </div>
                                     <div class="text-right">
-                                        <p class="text-2xl font-bold text-gray-800">{{ cluster.count }}</p>
+                                        <p class="text-2xl font-bold text-gray-800">{{ "{:,}".format(cluster.count) }}</p>
                                         <p class="text-sm text-gray-600">data</p>
                                     </div>
                                 </div>
@@ -240,17 +279,35 @@
                         <!-- Scatter Chart -->
                         <div class="bg-white rounded-xl shadow p-6">
                             <h3 class="text-lg font-bold text-gray-800 mb-6">Visualisasi Klaster (Scatter Plot)</h3>
+                            {% if chart_data %}
                             <div class="h-80">
                                 <canvas id="clusterChart"></canvas>
                             </div>
+                            {% else %}
+                            <div class="h-80 flex items-center justify-center bg-gray-50 rounded-lg">
+                                <div class="text-center">
+                                    <i class="fas fa-chart-scatter text-gray-400 text-4xl mb-3"></i>
+                                    <p class="text-gray-600">Chart akan ditampilkan setelah clustering</p>
+                                </div>
+                            </div>
+                            {% endif %}
                         </div>
                         
                         <!-- Distribution Chart -->
                         <div class="bg-white rounded-xl shadow p-6">
                             <h3 class="text-lg font-bold text-gray-800 mb-6">Distribusi Status Gizi per Klaster</h3>
+                            {% if chart_data %}
                             <div class="h-64">
                                 <canvas id="distributionChart"></canvas>
                             </div>
+                            {% else %}
+                            <div class="h-64 flex items-center justify-center bg-gray-50 rounded-lg">
+                                <div class="text-center">
+                                    <i class="fas fa-chart-bar text-gray-400 text-4xl mb-3"></i>
+                                    <p class="text-gray-600">Chart akan ditampilkan setelah clustering</p>
+                                </div>
+                            </div>
+                            {% endif %}
                         </div>
                     </div>
                 </div>
@@ -261,7 +318,7 @@
                 <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
                     <div>
                         <h3 class="text-lg font-bold text-gray-800">Data Balita Hasil Klastering</h3>
-                        <p class="text-gray-600 text-sm">Total {{ total_data }} data | 
+                        <p class="text-gray-600 text-sm">Total {{ "{:,}".format(total_data) }} data | 
                             {% if has_clustering %}Hasil klastering tersedia{% else %}Belum diklaster{% endif %}
                         </p>
                     </div>
@@ -298,7 +355,7 @@
                             {% if balita_data %}
                                 {% for balita in balita_data %}
                                 <tr class="data-row" data-cluster="{{ balita.klaster }}" data-status="{{ balita.status_gizi }}">
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ loop.index }}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ ((page-1) * 50) + loop.index }}</td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ balita.umur }}</td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                         {% if balita.jenis_kelamin == 'laki-laki' %}
@@ -357,7 +414,7 @@
                 <div class="px-6 py-4 border-t border-gray-200">
                     <div class="flex items-center justify-between">
                         <div class="text-sm text-gray-700">
-                            Menampilkan <span class="font-medium">{{ balita_data|length }}</span> dari <span class="font-medium">{{ total_data }}</span> data
+                            Menampilkan <span class="font-medium">{{ ((page-1) * 50) + 1 }}</span> - <span class="font-medium">{{ ((page-1) * 50) + balita_data|length }}</span> dari <span class="font-medium">{{ "{:,}".format(total_data) }}</span> data
                         </div>
                         <div class="flex space-x-2">
                             {% if page > 1 %}
@@ -401,6 +458,9 @@
         // Initialize variables
         let clusterChart = null;
         let distributionChart = null;
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const loadingText = document.getElementById('loadingText');
+        const loadingSubtext = document.getElementById('loadingSubtext');
         
         // Sync slider and number input
         const kSlider = document.getElementById('k-slider');
@@ -421,8 +481,6 @@
         // Process clustering button
         document.getElementById('process-clustering').addEventListener('click', function() {
             const kValue = document.getElementById('k-value').value;
-            const button = this;
-            const originalText = button.innerHTML;
             
             // Get selected features
             const selectedFeatures = [];
@@ -431,13 +489,12 @@
             });
             
             if (selectedFeatures.length === 0) {
-                alert('Pilih minimal satu fitur untuk klastering!');
+                showNotification('error', 'Pilih minimal satu fitur untuk klastering!');
                 return;
             }
             
-            // Show loading
-            button.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Memproses...';
-            button.disabled = true;
+            // Show loading overlay
+            showLoading('Memproses clustering...', 'Mohon tunggu, ini mungkin memakan waktu beberapa detik untuk data besar');
             
             // Create form data
             const formData = new FormData();
@@ -451,8 +508,9 @@
             })
             .then(response => response.json())
             .then(data => {
+                hideLoading();
                 if (data.success) {
-                    showNotification('success', data.message);
+                    showNotification('success', data.message + '. Memuat ulang halaman...');
                     setTimeout(() => {
                         location.reload();
                     }, 1500);
@@ -461,19 +519,20 @@
                 }
             })
             .catch(error => {
+                hideLoading();
                 console.error('Error:', error);
                 showNotification('error', 'Terjadi kesalahan: ' + error.message);
-            })
-            .finally(() => {
-                button.innerHTML = originalText;
-                button.disabled = false;
             });
         });
         
         // Download results button
+        {% if has_clustering %}
         document.getElementById('download-results').addEventListener('click', function() {
+            showLoading('Mengunduh hasil...', 'File akan segera terunduh');
             window.location.href = '/download-clustering-results';
+            setTimeout(() => hideLoading(), 2000);
         });
+        {% endif %}
         
         // Filter functionality
         document.getElementById('cluster-filter').addEventListener('change', filterTable);
@@ -503,7 +562,7 @@
         
         // Initialize charts if data exists
         {% if chart_data %}
-            initializeCharts({{ chart_data|safe }});
+            initializeCharts({{ chart_data|tojson|safe }});
         {% endif %}
         
         function initializeCharts(chartData) {
@@ -512,70 +571,135 @@
             if (distributionChart) distributionChart.destroy();
             
             // Scatter Chart
-            const clusterCtx = document.getElementById('clusterChart').getContext('2d');
-            clusterChart = new Chart(clusterCtx, {
-                type: 'scatter',
-                data: chartData.scatter,
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    scales: {
-                        x: {
-                            title: {
-                                display: true,
-                                text: 'Umur (bulan)'
+            const clusterCtx = document.getElementById('clusterChart');
+            if (clusterCtx && chartData.scatter) {
+                clusterChart = new Chart(clusterCtx.getContext('2d'), {
+                    type: 'scatter',
+                    data: chartData.scatter,
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            x: {
+                                title: {
+                                    display: true,
+                                    text: 'Umur (bulan)',
+                                    font: {
+                                        size: 14,
+                                        weight: 'bold'
+                                    }
+                                },
+                                grid: {
+                                    display: true,
+                                    color: 'rgba(0, 0, 0, 0.05)'
+                                }
+                            },
+                            y: {
+                                title: {
+                                    display: true,
+                                    text: 'Tinggi Badan (cm)',
+                                    font: {
+                                        size: 14,
+                                        weight: 'bold'
+                                    }
+                                },
+                                grid: {
+                                    display: true,
+                                    color: 'rgba(0, 0, 0, 0.05)'
+                                }
                             }
                         },
-                        y: {
-                            title: {
-                                display: true,
-                                text: 'Tinggi Badan (cm)'
+                        plugins: {
+                            legend: {
+                                position: 'top',
+                                labels: {
+                                    font: {
+                                        size: 12
+                                    },
+                                    padding: 20
+                                }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        const point = context.raw;
+                                        return `${context.dataset.label}: ${point.x} bulan, ${point.y.toFixed(1)} cm`;
+                                    }
+                                }
                             }
+                        },
+                        interaction: {
+                            intersect: false,
+                            mode: 'nearest'
                         }
-                    },
-                    plugins: {
-                        legend: {
-                            position: 'top',
+                    }
+                });
+            }
+            
+            // Distribution Chart
+            const distCtx = document.getElementById('distributionChart');
+            if (distCtx && chartData.distribution) {
+                distributionChart = new Chart(distCtx.getContext('2d'), {
+                    type: 'bar',
+                    data: chartData.distribution,
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            x: {
+                                stacked: true,
+                                grid: {
+                                    display: false
+                                }
+                            },
+                            y: {
+                                stacked: true,
+                                beginAtZero: true,
+                                title: {
+                                    display: true,
+                                    text: 'Jumlah Data',
+                                    font: {
+                                        size: 14,
+                                        weight: 'bold'
+                                    }
+                                },
+                                grid: {
+                                    display: true,
+                                    color: 'rgba(0, 0, 0, 0.05)'
+                                }
+                            }
                         },
-                        tooltip: {
-                            callbacks: {
-                                label: function(context) {
-                                    return `Cluster ${context.dataset.label}: ${context.parsed.x} bulan, ${context.parsed.y.toFixed(1)} cm`;
+                        plugins: {
+                            legend: {
+                                position: 'top',
+                                labels: {
+                                    font: {
+                                        size: 12
+                                    },
+                                    padding: 20
+                                }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        return `${context.dataset.label}: ${context.parsed.y} data`;
+                                    }
                                 }
                             }
                         }
                     }
-                }
-            });
-            
-            // Distribution Chart
-            const distCtx = document.getElementById('distributionChart').getContext('2d');
-            distributionChart = new Chart(distCtx, {
-                type: 'bar',
-                data: chartData.distribution,
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    scales: {
-                        x: {
-                            stacked: true,
-                        },
-                        y: {
-                            stacked: true,
-                            beginAtZero: true,
-                            title: {
-                                display: true,
-                                text: 'Jumlah Data'
-                            }
-                        }
-                    },
-                    plugins: {
-                        legend: {
-                            position: 'top',
-                        }
-                    }
-                }
-            });
+                });
+            }
+        }
+        
+        function showLoading(text, subtext) {
+            loadingText.textContent = text;
+            loadingSubtext.textContent = subtext;
+            loadingOverlay.classList.add('active');
+        }
+        
+        function hideLoading() {
+            loadingOverlay.classList.remove('active');
         }
         
         function showNotification(type, message) {

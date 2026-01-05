@@ -1,0 +1,10 @@
+timestamp,user_id,user_name,user_email,usia,jenis_kelamin,tinggi_badan,predicted_status,z_score,confidence,accuracy
+2025-12-21T00:37:39.718584,admin,Administrator,admin@stunting.com,15.0,laki-laki,79.0,stunted,-2.61,90.0,92.5
+2025-12-21T00:38:30.072549,admin,Administrator,admin@stunting.com,15.0,laki-laki,79.0,stunted,-2.61,90.0,92.5
+2025-12-21T00:38:41.631618,admin,Administrator,admin@stunting.com,15.0,perempuan,79.0,stunted,-2.23,85.0,92.5
+2025-12-21T00:51:01.386348,admin,Administrator,admin@stunting.com,18.0,laki-laki,80.0,stunted,-2.29,85.0,92.5
+2025-12-21T01:37:06.767421,admin,Administrator,admin@stunting.com,14.0,perempuan,80.0,normal,-1.9,85.0,92.5
+2025-12-21T02:21:02.631678,admin,Administrator,admin@stunting.com,7.0,laki-laki,57.0,severely stunted,-6.8,95.0,92.5
+2025-12-21T23:04:13.530996,admin,Administrator,admin@stunting.com,17.0,perempuan,81.0,normal,-1.57,85.0,92.5
+2025-12-26T01:23:10.891002,admin,Administrator,admin@stunting.com,14.0,laki-laki,55.0,severely stunted,-10.35,95.0,92.5
+2026-01-05T22:05:11.767672,admin,Administrator,admin@stunting.com,17.0,laki-laki,80.0,stunted,-2.29,85.0,92.5
